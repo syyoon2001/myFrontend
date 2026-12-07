@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>FastAPI 테스트 콘솔</title>
+<style>
+:root { color-scheme: dark; font: 16px/1.55 system-ui, sans-serif; background: #10171c; color: #edf4f3; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+main { width: min(100% - 2rem, 920px); margin: 3rem auto; }
+header { padding-bottom: 1.5rem; border-bottom: 1px solid #33454b; margin-bottom: 1.5rem; }
+h1 { font-size: clamp(1.8rem, 5vw, 3rem); margin: 0 0 .25rem; letter-spacing: -.05em; }
+h2 { font-size: 1.12rem; margin: 0; }
+a, code { color: #91e6cd; overflow-wrap: anywhere; }
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; align-items: start; }
+section { background: #19242a; border: 1px solid #33454b; border-radius: 1rem; padding: 1.25rem; }
+.heading { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: .4rem; margin-bottom: 1rem; }
+code { font-size: .8rem; }
+label { display: block; margin-bottom: .25rem; }
+input, button { font: inherit; border-radius: .55rem; }
+input { width: 100%; padding: .6rem .75rem; border: 1px solid #536569; background: #10171c; color: inherit; margin-bottom: .85rem; }
+button { background: #91e6cd; color: #10271f; border: 0; padding: .55rem .9rem; font-weight: 700; cursor: pointer; }
+button:disabled { opacity: .65; cursor: wait; }
+:focus-visible { outline: 2px solid #91e6cd; outline-offset: 3px; }
+output { display: block; white-space: pre-wrap; overflow-wrap: anywhere; margin-top: .85rem; color: #bdebdc; }
+output:empty { margin: 0; }
+output[data-error] { color: #ffb7ad; }
+@media (max-width: 670px) { main { margin-top: 1.5rem; } .grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <h1>FastAPI 테스트 콘솔</h1>
+    <a href="https://mybackend-2-7swp.onrender.com">mybackend-2-7swp.onrender.com</a>
+  </header>
+  <div class="grid">
+    <section>
+      <div class="heading"><h2>로그인</h2><code>POST /login</code></div>
+      <form id="login">
+        <label for="userid">아이디</label>
+        <input id="userid" name="userid" autocomplete="username" required>
+        <label for="password">비밀번호</label>
+        <input id="password" name="password" type="password" autocomplete="current-password" required>
+        <button>로그인</button>
+        <output role="status"></output>
+      </form>
+    </section>
+    <section>
+      <div class="heading"><h2>에코</h2><code>GET /echo</code></div>
+      <form id="echo">
+        <label for="message">보낼 메시지</label>
+        <input id="message" name="echo" placeholder="안녕하세요">
+        <button>보내기</button>
+        <output role="status"></output>
+      </form>
+    </section>
+    <section>
+      <div class="heading"><h2>서버 상태</h2><code>GET /health</code></div>
+      <form id="health"><button>상태 확인</button><output role="status"></output></form>
+    </section>
+    <section>
+      <div class="heading"><h2>기본 응답</h2><code>GET /</code></div>
+      <form id="root"><button>응답 보기</button><output role="status"></output></form>
+    </section>
+  </div>
+</main>
+<script>
+const base = document.querySelector('header a').origin;
+
+function connect(formId, makeRequest, display = data => JSON.stringify(data, null, 2)) {
+  const form = document.getElementById(formId);
+  const button = form.querySelector('button');
+  const output = form.querySelector('output');
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    if (button.disabled) return;
+    button.disabled = true;
+    output.removeAttribute('data-error');
+    output.textContent = '서버 응답을 기다리는 중…';
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 90000);
+    try {
+      const [path, options] = makeRequest(new FormData(form));
+      const response = await fetch(base + path, { ...options, signal: controller.signal });
+      const body = await response.text();
+      let data;
+      try {
+        data = JSON.parse(body);
+      } catch {
+        data = body;
+      }
+
+      if (!response.ok) {
+        const detail = typeof data?.detail === 'string' ? ' · ' + data.detail : '';
+        output.setAttribute('data-error', '');
+        output.textContent = 'HTTP ' + response.status + detail;
+        return;
+      }
+      output.textContent = typeof data === 'string' ? data || '빈 응답' : display(data);
+    } catch (error) {
+      output.setAttribute('data-error', '');
+      output.textContent = error.name === 'AbortError'
+        ? '응답 시간이 초과되었습니다.'
+        : '서버에 연결할 수 없습니다. 서버 상태와 CORS 설정을 확인하세요.';
+    } finally {
+      clearTimeout(timer);
+      button.disabled = false;
+    }
+  });
+}
+
+connect('login', fields => ['/login', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify(Object.fromEntries(fields))
+}], data => data?.message ?? JSON.stringify(data, null, 2));
+
+connect('echo', fields => ['/echo?' + new URLSearchParams(fields)]);
+connect('health', () => ['/health'], data => data?.status === 'ok' ? '서버 정상 작동 중' : JSON.stringify(data, null, 2));
+connect('root', () => ['/']);
+</script>
+</body>
+</html>
